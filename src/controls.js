@@ -10,7 +10,7 @@ const ARC_POINTS = 60;
 
 // Locomotion for both the headset (teleport arc, snap turn, smooth stick walking)
 // and a desktop preview (click to look around, WASD to walk).
-export function createControls({ renderer, scene, camera, rig, onFirstInteraction }) {
+export function createControls({ renderer, scene, camera, rig, onFirstInteraction, onNextView = () => {} }) {
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
   const head = new THREE.Vector3();
@@ -258,6 +258,11 @@ export function createControls({ renderer, scene, camera, rig, onFirstInteractio
             }
           }
         }
+        // A or X button: jump to the next viewpoint
+        const btn = gp && gp.buttons[4];
+        const down = !!(btn && btn.pressed);
+        if (down && !c.userData.btnDown) onNextView();
+        c.userData.btnDown = down;
         if (c.userData.aiming || c.userData.stickAim) aimingController = c;
       }
       if (aimingController) {
@@ -287,9 +292,14 @@ export function createControls({ renderer, scene, camera, rig, onFirstInteractio
   }
 
   function placeAt(x, z, lookX, lookZ) {
-    rig.position.set(x, groundY(x, z), z);
     rig.rotation.y = Math.atan2(-(lookX - x), -(lookZ - z));
-    camera.position.set(0, renderer.xr.isPresenting ? 0 : EYE_HEIGHT, 0);
+    if (renderer.xr.isPresenting) {
+      rig.updateMatrixWorld(true);
+      moveHeadTo(x, z); // put your head, not the centre of your play space, on the spot
+    } else {
+      rig.position.set(x, groundY(x, z), z);
+      camera.position.set(0, EYE_HEIGHT, 0);
+    }
   }
 
   return { update, placeAt };

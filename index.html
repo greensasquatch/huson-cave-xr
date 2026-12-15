@@ -61,6 +61,14 @@
       body.ready #status {
         display: none;
       }
+      #views {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #views button.on {
+        background: rgba(156, 245, 255, 0.25);
+      }
       details summary {
         cursor: pointer;
         color: #9cf5ff;
@@ -79,11 +87,12 @@
     <div id="status">Growing the forest…</div>
     <div id="panel">
       <h1>Little Huson Caves</h1>
-      <p>You start on the rock outcrop above Atluck Creek, looking upstream at the cave the creek pours out of.</p>
+      <p>You start on the big boulder just inside the cave mouth, with Atluck Creek pouring out past you into the forest.</p>
+      <div id="views"></div>
       <details open>
         <summary>Controls</summary>
-        <p><b>Quest:</b> press <b>Enter VR</b>. Right stick forward (or hold a trigger / pinch) to aim the teleport arc, release to jump. Right stick left/right turns. Left stick walks.</p>
-        <p><b>Desktop:</b> click to look around with the mouse, WASD to walk, Shift to hurry, Esc to let go.</p>
+        <p><b>Quest:</b> press <b>Enter VR</b>. Right stick forward (or hold a trigger / pinch) to aim the teleport arc, release to jump. Right stick left/right turns. Left stick walks. <b>A</b> or <b>X</b> jumps to the next viewpoint.</p>
+        <p><b>Desktop:</b> click to look around with the mouse, WASD to walk, Shift to hurry, Q/E to turn, Esc to let go.</p>
       </details>
       <button id="mute">Sound: on</button>
     </div>

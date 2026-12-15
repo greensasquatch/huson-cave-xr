@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { creekX, terrainH, WATER_Y, CAVE_Z, CAVE_END_Z, WORLD_HALF } from './world.js';
+import { creekX, terrainH, WATER_Y, CAVE_Z, CAVE_END_Z, WORLD_HALF, BOULDERS } from './world.js';
 
 // Turquoise creek: a strip of water following the creek, coloured by depth,
 // with moving flow streaks, foam at the edges and rapids at the cave mouth.
 export function buildWater() {
-  const halfW = 8;
+  const halfW = 13;
   const stepX = 0.5;
   const stepZ = 1;
   const cols = Math.round((halfW * 2) / stepX) + 1;
@@ -47,11 +47,13 @@ export function buildWater() {
     THREE.UniformsLib.fog,
     {
       uTime: { value: 0 },
-      uShallow: { value: new THREE.Color('#7fe3cf') },
-      uDeep: { value: new THREE.Color('#0d8f8c') },
-      uHighlight: { value: new THREE.Color('#c9fbf0') },
+      // jade green, like Atluck Creek in the photos
+      uShallow: { value: new THREE.Color('#86c095') },
+      uDeep: { value: new THREE.Color('#245f47') },
+      uHighlight: { value: new THREE.Color('#d8f3e2') },
+      uRocks: { value: BOULDERS.map((b) => new THREE.Vector4(b.x, b.z, b.rx, b.rz)) },
       uFoam: { value: new THREE.Color('#f4fffb') },
-      uSky: { value: new THREE.Color('#9fe0f7') },
+      uSky: { value: new THREE.Color('#a9d9cf') },
       uCaveZ: { value: CAVE_Z },
     },
   ]);
@@ -77,6 +79,7 @@ export function buildWater() {
       uniform float uTime;
       uniform vec3 uShallow, uDeep, uHighlight, uFoam, uSky;
       uniform float uCaveZ;
+      uniform vec4 uRocks[${BOULDERS.length}];
       varying float vDepth;
       varying vec3 vWorld;
       #include <common>
@@ -104,13 +107,24 @@ export function buildWater() {
 
         // soft sky reflection at grazing angles
         vec3 V = normalize(cameraPosition - vWorld);
-        col = mix(col, uSky, pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0) * 0.45);
+        col = mix(col, uSky, pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0) * 0.3);
 
         // foam along the shore and churn just outside the cave mouth
-        float shore = smoothstep(0.2, 0.0, d) * (0.55 + 0.45 * vnoise(vWorld.xz * 3.0 + uTime * 0.5));
-        float mouth = smoothstep(-26.0, -35.0, vWorld.z) * step(vWorld.z, uCaveZ + 12.0);
-        float churn = mouth * smoothstep(0.45, 0.75, vnoise(vec2(vWorld.x * 4.0, vWorld.z * 2.6 - uTime * 4.0)));
-        col = mix(col, uFoam, clamp(shore * 0.8 + churn * 0.85, 0.0, 1.0));
+        float shore = smoothstep(0.15, 0.0, d) * (0.5 + 0.5 * vnoise(vWorld.xz * 5.0 + uTime * 0.5));
+        float mouth = smoothstep(uCaveZ + 9.0, uCaveZ + 1.0, vWorld.z) * step(uCaveZ - 3.0, vWorld.z);
+        float churn = mouth * smoothstep(0.55, 0.85, vnoise(vec2(vWorld.x * 7.0, vWorld.z * 4.0 - uTime * 4.0)));
+        // white water piling against the boulders, trailing off downstream
+        float rockFoam = 0.0;
+        for (int i = 0; i < ${BOULDERS.length}; i++) {
+          vec4 r = uRocks[i];
+          vec2 q = (vWorld.xz - r.xy) / r.zw;
+          float wake = q.y > 0.0 ? q.y * 0.45 : 0.0; // stretch the foam downstream (+z)
+          float e = length(vec2(q.x, q.y - wake));
+          float ring = smoothstep(1.3, 1.0, e) * (1.0 - smoothstep(0.0, 2.0, q.y));
+          float n2 = vnoise(vec2(vWorld.x * 7.0, vWorld.z * 3.5 - uTime * 3.0));
+          rockFoam = max(rockFoam, ring * smoothstep(0.45, 0.8, n2 + ring * 0.2));
+        }
+        col = mix(col, uFoam, clamp(shore * 0.8 + churn * 0.85 + rockFoam * 0.85, 0.0, 1.0));
 
         // the water goes dark inside the cave
         float inside = clamp((uCaveZ - vWorld.z) / 5.5, 0.0, 6.0);

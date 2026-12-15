@@ -10,8 +10,16 @@ export const WORLD_HALF = 150; // terrain spans -150..150 on x and z
 // Cave: the creek comes out of a limestone cliff at CAVE_Z and runs south (+z).
 export const CAVE_Z = -37;
 export const CAVE_END_Z = -62;
-export const CAVE_HALF_WIDTH = 5.2; // half width of the arch at water level
-export const CAVE_HEIGHT = 7.6; // height of the arch above the water
+// The real mouth is a wide, low, overhanging arch, much wider than it is tall.
+export const CAVE_HALF_WIDTH = 11; // half width of the arch at water level
+export const CAVE_HEIGHT = 6.2; // height of the arch above the water at its centre
+export const CAVE_BROW = 3.8; // how far the overhang above the mouth juts out (m)
+
+// Height of the arch roof above the water at lx metres from the creek centreline.
+export function archY(lx) {
+  const t = Math.max(0, 1 - (lx / CAVE_HALF_WIDTH) ** 2);
+  return 0.6 + (CAVE_HEIGHT - 0.6) * Math.pow(t, 0.45);
+}
 
 export function creekX(z) {
   const zc = Math.max(z, -35);
@@ -19,7 +27,9 @@ export function creekX(z) {
 }
 
 export function creekHalfWidth(z) {
-  return lerp(3.4 + 0.6 * noise2(z * 0.05, 3.7), 2.9, cliffAmount(z));
+  // a wider pool just below the cave mouth, and a broad channel inside the cave
+  const pool = 3.2 * Math.exp(-(((z + 29) / 7) ** 2));
+  return lerp(3.4 + 0.6 * noise2(z * 0.05, 3.7) + pool, 5.2, cliffAmount(z));
 }
 
 // How strongly the north cliff (the hill the cave goes into) rises at z.
@@ -40,8 +50,8 @@ function canyonEdges(z, side) {
   let e1 = e0 + wallW;
   // Inside the hill the walls hug the cave block so the cliff looks solid.
   const c = cliffAmount(z);
-  e0 = lerp(e0, 7.2, c);
-  e1 = lerp(e1, 8.6, c);
+  e0 = lerp(e0, 12.6, c);
+  e1 = lerp(e1, 14.4, c);
   return { W, e0, e1 };
 }
 
@@ -114,6 +124,36 @@ export function inOutcrop(x, z, margin = 0) {
   return r < outcropRadius(Math.atan2(dz, dx), OUTCROP.top) - margin;
 }
 
+// ---------------------------------------------------------------- boulders
+// Big rounded limestone boulders in and beside the creek. Each is an ellipsoid
+// (centre x/y/z, radii rx/ry/rz) so you can stand on their tops.
+const cxm = creekX(CAVE_Z);
+export const BOULDERS = [
+  // the prominence: a huge boulder just inside the mouth, with water on both sides
+  { x: cxm + 2.8, y: 0.2, z: CAVE_Z - 1.2, rx: 3.4, ry: 2.6, rz: 2.8, lookout: true },
+  { x: cxm - 6.6, y: 0.0, z: CAVE_Z + 2.8, rx: 3.0, ry: 2.1, rz: 2.6 },
+  { x: cxm + 8.4, y: 0.1, z: CAVE_Z + 4.0, rx: 2.3, ry: 1.6, rz: 2.0 },
+  { x: cxm + 6.2, y: -0.2, z: CAVE_Z - 4.0, rx: 2.0, ry: 1.5, rz: 1.8 },
+  // the pool below the cave
+  { x: creekX(-29) - 4.8, y: -0.3, z: -29, rx: 2.8, ry: 1.7, rz: 2.4 },
+  { x: creekX(-25) + 4.6, y: -0.4, z: -25, rx: 3.3, ry: 1.6, rz: 2.6 },
+  { x: creekX(-31) + 7.4, y: 0.1, z: -31, rx: 2.2, ry: 1.5, rz: 2.0 },
+  { x: creekX(-21) - 1.2, y: -0.6, z: -21, rx: 1.8, ry: 1.3, rz: 1.6 },
+  { x: creekX(-18) - 5.0, y: -0.2, z: -18, rx: 2.4, ry: 1.6, rz: 2.0 },
+  { x: creekX(-6) + 1.8, y: -0.5, z: -6, rx: 1.7, ry: 1.2, rz: 1.5 },
+];
+
+export function boulderTop(x, z) {
+  let best = -Infinity;
+  for (const b of BOULDERS) {
+    const u = (x - b.x) / b.rx;
+    const v = (z - b.z) / b.rz;
+    const k = 1 - u * u - v * v;
+    if (k > 0) best = Math.max(best, b.y + b.ry * Math.sqrt(k));
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- trail
 const O = OUTCROP;
 export const TRAILS = [
@@ -157,7 +197,7 @@ export function trailDist(x, z) {
 
 // ---------------------------------------------------------------- ground queries
 export function groundY(x, z) {
-  const h = terrainH(x, z);
+  const h = Math.max(terrainH(x, z), boulderTop(x, z));
   if (inOutcrop(x, z)) return Math.max(h, OUTCROP.top);
   return h;
 }
@@ -171,7 +211,8 @@ export function groundNormalY(x, z, e = 0.35) {
 }
 
 export function inCave(x, z) {
-  return z < CAVE_Z + 0.3 && z > CAVE_END_Z + 2 && Math.abs(x - creekX(z)) < CAVE_HALF_WIDTH - 0.45;
+  // stay where there is headroom under the low arch
+  return z < CAVE_Z + 0.3 && z > CAVE_END_Z + 2 && Math.abs(x - creekX(z)) < CAVE_HALF_WIDTH - 2.8;
 }
 
 // Can a person stand here? Used for teleport and stick movement.

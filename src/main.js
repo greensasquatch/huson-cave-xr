@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { buildTerrain } from './terrain.js';
-import { buildCave, buildOutcrop } from './cave.js';
+import { buildCave, buildOutcrop, buildBoulders } from './cave.js';
 import { buildWater } from './water.js';
 import { buildVegetation, wind } from './vegetation.js';
 import { buildSky, buildMountains, SUN_DIR, FOG_COLOR } from './sky.js';
 import { createControls } from './controls.js';
 import { createSoundscape } from './audio.js';
-import { OUTCROP, creekX, CAVE_Z } from './world.js';
+import { OUTCROP, BOULDERS, creekX, CAVE_Z } from './world.js';
 
 const params = new URLSearchParams(location.search);
 const status = document.getElementById('status');
@@ -45,7 +45,41 @@ function onFirstInteraction() {
   sound?.start();
 }
 
-const controls = createControls({ renderer, scene, camera, rig, onFirstInteraction });
+// Places worth standing: [x, z, lookX, lookZ, desktop pitch]
+const lookout = BOULDERS.find((b) => b.lookout);
+const VIEWPOINTS = [
+  { name: 'Boulder in the cave mouth', at: [lookout.x - 0.3, lookout.z + 0.4, creekX(-15), -10, -0.08] },
+  { name: 'Rim lookout', at: [OUTCROP.x + 0.6, OUTCROP.z + 0.4, creekX(CAVE_Z) - 1, CAVE_Z, -0.18] },
+  { name: 'Pool below the cave', at: [creekX(-27) + 8.5, -24, creekX(CAVE_Z), CAVE_Z - 2, 0.02] },
+];
+let viewIndex = 0;
+function goToView(i) {
+  viewIndex = (i + VIEWPOINTS.length) % VIEWPOINTS.length;
+  const [x, z, lx, lz, pitch] = VIEWPOINTS[viewIndex].at;
+  controls.placeAt(x, z, lx, lz);
+  if (!renderer.xr.isPresenting) camera.rotation.x = pitch;
+  document.querySelectorAll('#views button').forEach((b, k) => b.classList.toggle('on', k === viewIndex));
+}
+
+const controls = createControls({
+  renderer,
+  scene,
+  camera,
+  rig,
+  onFirstInteraction,
+  onNextView: () => goToView(viewIndex + 1),
+});
+
+const viewsEl = document.getElementById('views');
+VIEWPOINTS.forEach((v, i) => {
+  const b = document.createElement('button');
+  b.textContent = v.name;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    goToView(i);
+  });
+  viewsEl.appendChild(b);
+});
 
 let water;
 let sky;
@@ -58,20 +92,20 @@ function build() {
   scene.add(buildTerrain());
   scene.add(buildCave());
   scene.add(buildOutcrop());
+  scene.add(buildBoulders());
   water = buildWater();
   scene.add(water.mesh);
   scene.add(buildVegetation());
   sound = createSoundscape(scene, camera);
 
-  // start standing on the outcrop, looking up the creek at the cave mouth
+  // start on the big boulder just inside the cave mouth, looking out down the creek
   const view = params.get('view');
   if (view) {
     const [x, z, lx, lz, pitch] = view.split(',').map(Number);
     controls.placeAt(x, z, lx, lz);
     if (pitch) camera.rotation.x = pitch;
   } else {
-    controls.placeAt(OUTCROP.x + 0.6, OUTCROP.z + 0.4, creekX(CAVE_Z) - 1, CAVE_Z);
-    camera.rotation.x = -0.18; // desktop only: tilt down a little toward the cave
+    goToView(params.has('spot') ? Number(params.get('spot')) : 0);
   }
   console.log(`world built in ${(performance.now() - t0).toFixed(0)} ms`);
   status.textContent = '';

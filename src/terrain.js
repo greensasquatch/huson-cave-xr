@@ -15,7 +15,7 @@ const C = {
   rockB: new THREE.Color('#6c7377'),
   rockC: new THREE.Color('#a8adae'),
   wetRock: new THREE.Color('#4f5a5c'),
-  bed: new THREE.Color('#4a6b5e'),
+  bed: new THREE.Color('#3e5c4c'),
 };
 
 export function rockColor(out, x, y, z) {
@@ -77,6 +77,7 @@ export function buildTerrain() {
   const colors = new Float32Array(pos.count * 3);
   const col = new THREE.Color();
   const tmp = new THREE.Color();
+  const tmp2 = new THREE.Color();
   const step = size / seg;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -94,6 +95,12 @@ export function buildTerrain() {
     if (y < 0.9) {
       const g = smoothstep(0.9, 0.2, y);
       tmp.copy(C.gravel).lerp(C.sand, 0.5 + 0.5 * noise2(x * 0.6, z * 0.6));
+      // near the cave the banks are bare grey rock slabs, not sand
+      const slab = smoothstep(-14, -27, z);
+      if (slab > 0) {
+        rockColor(tmp2, x, y * 3, z);
+        tmp.lerp(tmp2, slab * 0.85);
+      }
       col.lerp(tmp, g);
     }
     if (y < WATER_Y - 0.05) col.copy(C.bed);
@@ -121,7 +128,7 @@ export function buildTerrain() {
     const cav = clamp((hAvg - y) * 0.25, 0, 0.35);
     col.multiplyScalar(1 - cav);
     // dark inside the cave
-    if (z < CAVE_Z && d < 9) col.multiplyScalar(Math.exp(-(CAVE_Z - z) / 6.5) * 0.7 + 0.03);
+    if (z < CAVE_Z && d < 15) col.multiplyScalar(Math.exp(-(CAVE_Z - z) / 7) * 0.7 + 0.03);
     // canyon is a little shadier than the open forest floor
     if (d < 12 && y < 6) col.multiplyScalar(0.88 + 0.12 * clamp(y / 6, 0, 1));
 

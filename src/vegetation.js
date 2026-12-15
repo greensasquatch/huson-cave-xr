@@ -11,13 +11,14 @@ import {
   WATER_Y,
   WORLD_HALF,
   terrainH,
+  BOULDERS,
 } from './world.js';
 import { mulberry32, noise2, fbm, smoothstep } from './noise.js';
 
 export const wind = { value: 0 };
 
 // Adds a gentle wind sway (bigger higher up the model) to a built-in material.
-function addSway(material, amp) {
+export function addSway(material, amp) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind;
     shader.vertexShader =
@@ -64,15 +65,13 @@ function solid(geo, color) {
 }
 
 // ------------------------------------------------------------------ geometry builders
-function makeFir(rnd, { height, tiers, spread }) {
+function makeFir(rnd, { height, tiers, spread, droop = 0.35, palette = ['#174f3a', '#23704a', '#3c9655'] }) {
   const parts = [];
   const trunk = new THREE.CylinderGeometry(0.06, 0.22, height, 6, 1, true);
   trunk.translate(0, height / 2, 0);
   parts.push(solid(trunk, '#5a4030'));
 
-  const dark = new THREE.Color('#174f3a');
-  const mid = new THREE.Color('#23704a');
-  const light = new THREE.Color('#3c9655');
+  const [dark, mid, light] = palette.map((c) => new THREE.Color(c));
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1);
     const y = height * (0.3 + 0.66 * t);
@@ -90,7 +89,7 @@ function makeFir(rnd, { height, tiers, spread }) {
         const long = idx % 2 === 0 ? 1.0 : 0.55;
         pos.setX(k, pos.getX(k) * long);
         pos.setZ(k, pos.getZ(k) * long);
-        pos.setY(k, vy - 0.35 * r * long);
+        pos.setY(k, vy - droop * r * long);
       }
     }
     cone.rotateY(rnd() * Math.PI);
@@ -309,7 +308,9 @@ function scatter(rnd, count, maxTries, area, accept) {
 // the meadow beside the trail just east of the outcrop (kept open, full of flowers)
 const MEADOW = { x: OUTCROP.x + 15, z: OUTCROP.z + 6, r: 11 };
 const inMeadow = (x, z) => Math.hypot(x - MEADOW.x, z - MEADOW.z) < MEADOW.r + 3 * noise2(x * 0.2, z * 0.2);
-const underCave = (x, z) => z < CAVE_Z + 0.5 && Math.abs(x - creekX(z)) < 12.5;
+const underCave = (x, z) => z < CAVE_Z + 5 && Math.abs(x - creekX(z)) < 19;
+const onBoulder = (x, z, pad = 0) =>
+  BOULDERS.some((b) => ((x - b.x) / (b.rx + pad)) ** 2 + ((z - b.z) / (b.rz + pad)) ** 2 < 1);
 
 export function buildVegetation() {
   const group = new THREE.Group();
@@ -318,7 +319,8 @@ export function buildVegetation() {
 
   // ---- trees
   const firA = makeFir(rnd, { height: 16, tiers: 9, spread: 2.6 });
-  const firB = makeFir(rnd, { height: 9, tiers: 7, spread: 2.2 });
+  // western red cedar look: wider, droopier, yellow-green sprays like the sunlit trees in the photos
+  const firB = makeFir(rnd, { height: 13, tiers: 8, spread: 3.0, droop: 0.7, palette: ['#3f6f2a', '#5f9a34', '#a3c853'] });
   const snag = makeSnag(rnd, 14);
   const treeMat = addSway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.0009);
   const snagMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -336,7 +338,7 @@ export function buildVegetation() {
     if (r() > dens * nearView) return null;
     return { x, z, y: groundY(x, z) };
   });
-  const nA = Math.floor(treeSpots.length * 0.6);
+  const nA = Math.floor(treeSpots.length * 0.55);
   const nSnag = Math.floor(treeSpots.length * 0.06);
   const nB = treeSpots.length - nA - nSnag;
   const meshA = new THREE.InstancedMesh(firA, treeMat, nA);
@@ -365,7 +367,7 @@ export function buildVegetation() {
   const grassSpots = scatter(rnd, 9000, 60000, { x: focus.x, z: focus.z, r: 75 }, (x, z, r) => {
     const dist = Math.hypot(x - focus.x, z - focus.z);
     if (r() > smoothstep(75, 15, dist) * 0.9 + 0.1) return null;
-    if (underCave(x, z)) return null;
+    if (underCave(x, z) || onBoulder(x, z, 0.2)) return null;
     const y = groundY(x, z);
     if (y < WATER_Y + 0.12) return null;
     const ny = groundNormalY(x, z);
@@ -387,7 +389,7 @@ export function buildVegetation() {
   const leafSpots = scatter(rnd, 2600, 40000, { x: focus.x, z: focus.z, r: 80 }, (x, z, r) => {
     const dist = Math.hypot(x - focus.x, z - focus.z);
     if (r() > smoothstep(80, 20, dist) * 0.85 + 0.15) return null;
-    if (underCave(x, z) || inMeadow(x, z) || inOutcrop(x, z, -0.5)) return null;
+    if (underCave(x, z) || inMeadow(x, z) || inOutcrop(x, z, -0.5) || onBoulder(x, z, 0.3)) return null;
     const y = groundY(x, z);
     if (y < WATER_Y + 0.25) return null;
     if (groundNormalY(x, z) < 0.68) return null;
@@ -407,7 +409,7 @@ export function buildVegetation() {
     const onTop = inOutcrop(x, z, 0.6);
     const patch = noise2(x * 0.15, z * 0.15) > 0.25;
     if (!(meadow || onTop || (td > 1.0 && td < 3.5) || patch)) return null;
-    if (underCave(x, z)) return null;
+    if (underCave(x, z) || onBoulder(x, z)) return null;
     const y = groundY(x, z);
     if (y < 0.5 || groundNormalY(x, z) < 0.82) return null;
     if (!meadow && !onTop && r() > 0.5) return null;
@@ -421,7 +423,7 @@ export function buildVegetation() {
   const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const rockGeos = [makeBoulder(1.3), makeBoulder(7.7)];
   const rockSpots = scatter(rnd, 260, 40000, { x: 0, z: 0, r: 110 }, (x, z, r) => {
-    if (underCave(x, z) || inOutcrop(x, z, -1)) return null;
+    if (underCave(x, z) || inOutcrop(x, z, -1) || onBoulder(x, z, 1)) return null;
     const y = terrainH(x, z);
     const d = Math.abs(x - creekX(z));
     const td = trailDist(x, z);
