@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Little Huson Caves – Atluck Creek (WebXR)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #9fdcf3;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #panel {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        max-width: 340px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: rgba(10, 40, 45, 0.72);
+        color: #effcf8;
+        font-size: 14px;
+        line-height: 1.45;
+        backdrop-filter: blur(6px);
+      }
+      #panel h1 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      #panel p {
+        margin: 6px 0;
+      }
+      #panel b {
+        color: #9cf5ff;
+      }
+      #panel button {
+        margin-top: 6px;
+        padding: 6px 10px;
+        border: 1px solid #9cf5ff;
+        border-radius: 8px;
+        background: transparent;
+        color: #effcf8;
+        font: inherit;
+        cursor: pointer;
+      }
+      #status {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: #0b3b44;
+        font-size: 20px;
+        pointer-events: none;
+      }
+      body.ready #status {
+        display: none;
+      }
+      details summary {
+        cursor: pointer;
+        color: #9cf5ff;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.js",
+          "three/addons/": "./vendor/three/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="status">Growing the forest…</div>
+    <div id="panel">
+      <h1>Little Huson Caves</h1>
+      <p>You start on the rock outcrop above Atluck Creek, looking upstream at the cave the creek pours out of.</p>
+      <details open>
+        <summary>Controls</summary>
+        <p><b>Quest:</b> press <b>Enter VR</b>. Right stick forward (or hold a trigger / pinch) to aim the teleport arc, release to jump. Right stick left/right turns. Left stick walks.</p>
+        <p><b>Desktop:</b> click to look around with the mouse, WASD to walk, Shift to hurry, Esc to let go.</p>
+      </details>
+      <button id="mute">Sound: on</button>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
